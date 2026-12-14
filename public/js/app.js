@@ -8,9 +8,11 @@ const state = {
   settings: {
     cooldownMinutes: 5,
     scanMode: 'auto',
-    organizationName: 'PulseNFC Attendance'
+    activeSession: 'Morning Roll Call',
+    organizationName: 'PulseNFC — Student Attendance'
   },
   modeOverride: null, // null uses settings.scanMode
+  rosterFilter: 'all',
   activeView: 'scan',
   isProcessingScan: false,
   lastToastTimer: null
@@ -98,7 +100,11 @@ async function refreshState() {
 }
 
 function renderHeader() {
-  $('orgTitle').textContent = state.settings.organizationName || 'PulseNFC Attendance';
+  $('orgTitle').textContent = state.settings.organizationName || 'PulseNFC — Student Attendance';
+  const sessionInput = $('activeSessionInput');
+  if (sessionInput && document.activeElement !== sessionInput) {
+    sessionInput.value = state.settings.activeSession || '';
+  }
 
   const storageBadge = $('storageBadge');
   if (api.mode === 'server') {
@@ -134,7 +140,7 @@ function setupCapabilityUi() {
     startBtn.disabled = false;
     statusPill.className = 'status-pill status-idle';
     statusText.textContent = 'NFC Ready';
-    helper.innerHTML = 'Tap <strong>Start NFC Scan</strong>, then hold an NFC card against the back of your phone.';
+    helper.innerHTML = 'Tap <strong>Start NFC Scan</strong>, then have each student hold their NFC ID card against the back of your phone.';
   } else {
     banner.textContent = caps.nfcReason;
     banner.className = 'banner banner-warn';
@@ -181,19 +187,22 @@ function syncModeButtons(mode) {
 }
 
 // Attendance Processing & Result Feedback
-async function processScan({ cardId = '', payload = '', identifier = '', method = 'nfc' }) {
+async function processScan({ cardId = '', payload = '', identifier = '', method = 'nfc', modeOverride = null }) {
   if (state.isProcessingScan) return;
   state.isProcessingScan = true;
   feedback.unlockAudio();
 
   try {
-    const modeOverride = state.modeOverride || state.settings.scanMode || 'auto';
+    const resolvedMode = modeOverride || state.modeOverride || state.settings.scanMode || 'auto';
+    const sessionInput = $('activeSessionInput');
+    const session = sessionInput ? sessionInput.value.trim() : (state.settings.activeSession || '');
     const result = await api.recordScan({
       cardId,
       payload,
       identifier,
       method,
-      modeOverride
+      modeOverride: resolvedMode,
+      session
     });
 
     renderScanResult(result, cardId || payload || identifier);
@@ -236,11 +245,12 @@ function renderScanResult(result, rawScannedId) {
             <p class="result-meta">${escapeHtml(user.employeeId)}${user.role ? ` • ${escapeHtml(user.role)}` : ''}</p>
           </div>
         </div>
-        <span class="badge ${isCheckIn ? 'badge-in' : 'badge-out'}">${isCheckIn ? 'Checked In' : 'Checked Out'}</span>
+        <span class="badge ${isCheckIn ? 'badge-in' : 'badge-out'}">${isCheckIn ? 'Present' : 'Checked Out'}</span>
       </div>
       <p class="result-msg">${escapeHtml(result.message)}</p>
       <div class="result-footer">
         <span>Time: <strong>${escapeHtml(formatTime(result.log.timestamp))}</strong></span>
+        ${result.log.session ? `<span>Session: <strong>${escapeHtml(result.log.session)}</strong></span>` : ''}
         ${durationHtml}
         <span class="mono">${escapeHtml(result.log.cardId || '')}</span>
       </div>
@@ -317,7 +327,7 @@ function renderRecentScans() {
             <span class="badge ${isCheckIn ? 'badge-in' : 'badge-out'}">${isCheckIn ? 'In' : 'Out'}</span>
           </div>
           <div class="list-item-sub">
-            ${escapeHtml(log.employeeId)} • ${escapeHtml((log.method || 'nfc').toUpperCase())}
+            ${escapeHtml(log.employeeId)}${log.session ? ` • ${escapeHtml(log.session)}` : ''} • ${escapeHtml((log.method || 'nfc').toUpperCase())}
             ${log.durationMinutes !== null && log.durationMinutes !== undefined ? ` • ${escapeHtml(formatDuration(log.durationMinutes))}` : ''}
           </div>
         </div>
@@ -383,16 +393,18 @@ function stopQrScanner() {
 // Logs View (Admin)
 function getFilteredLogs() {
   const dateVal = $('filterDate').value;
+  const classVal = $('filterClass').value;
   const userVal = $('filterUser').value;
   const actionVal = $('filterAction').value;
   const searchVal = $('filterSearch').value.trim().toLowerCase();
 
   return state.logs.filter((log) => {
     if (dateVal && log.date !== dateVal) return false;
+    if (classVal !== 'all' && (log.userRole || '') !== classVal) return false;
     if (userVal !== 'all' && log.userId !== userVal) return false;
     if (actionVal !== 'all' && log.action !== actionVal) return false;
     if (searchVal) {
-      const hay = `${log.userName} ${log.employeeId} ${log.cardId || ''} ${log.userRole || ''}`.toLowerCase();
+      const hay = `${log.userName} ${log.employeeId} ${log.cardId || ''} ${log.userRole || ''} ${log.session || ''}`.toLowerCase();
       if (!hay.includes(searchVal)) return false;
     }
     return true;
@@ -401,20 +413,28 @@ function getFilteredLogs() {
 
 function renderLogsView() {
   // Update summary stats for today
-  const today = toLocalDateKey(new Date());
-  const todayLogs = state.logs.filter((l) => l.date === today);
-  const checkedInCount = state.users.filter((u) => u.todayStatus === 'check-in').length;
-  const checkedOutCount = state.users.filter((u) => u.todayStatus === 'check-out').length;
+  const activeStudents = state.users.filter((u) => u.active !== false);
+  const checkedInCount = activeStudents.filter((u) => u.todayStatus === 'check-in').length;
+  const checkedOutCount = activeStudents.filter((u) => u.todayStatus === 'check-out').length;
+  const absentCount = activeStudents.filter((u) => u.todayStatus === 'none').length;
 
   $('statRegistered').textContent = String(state.users.length);
   $('statCheckedIn').textContent = String(checkedInCount);
   $('statCheckedOut').textContent = String(checkedOutCount);
-  $('statScansToday').textContent = String(todayLogs.length);
+  $('statAbsent').textContent = String(absentCount);
 
-  // Populate user filter dropdown preserving selection
+  // Populate class/section filter preserving selection
+  const classSelect = $('filterClass');
+  const prevClass = classSelect.value || 'all';
+  const classes = [...new Set(state.users.map((u) => (u.role || '').trim()).filter(Boolean))].sort();
+  classSelect.innerHTML = '<option value="all">All Classes</option>' +
+    classes.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+  classSelect.value = classes.includes(prevClass) ? prevClass : 'all';
+
+  // Populate student filter dropdown preserving selection
   const userSelect = $('filterUser');
   const prevVal = userSelect.value || 'all';
-  userSelect.innerHTML = '<option value="all">All Users</option>' +
+  userSelect.innerHTML = '<option value="all">All Students</option>' +
     state.users.map((u) => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)} (${escapeHtml(u.employeeId)})</option>`).join('');
   userSelect.value = state.users.some((u) => u.id === prevVal) ? prevVal : 'all';
 
@@ -433,13 +453,13 @@ function renderLogsView() {
         <div class="list-item-main">
           <div class="list-item-title">
             <span>${escapeHtml(log.userName)}</span>
-            <span class="badge ${isCheckIn ? 'badge-in' : 'badge-out'}">${isCheckIn ? 'Check-In' : 'Check-Out'}</span>
+            <span class="badge ${isCheckIn ? 'badge-in' : 'badge-out'}">${isCheckIn ? 'Present (In)' : 'Checked Out'}</span>
             <span class="badge badge-muted">${escapeHtml((log.method || 'nfc').toUpperCase())}</span>
           </div>
           <div class="list-item-sub">
-            ${escapeHtml(log.employeeId)}${log.userRole ? ` • ${escapeHtml(log.userRole)}` : ''}
+            ${escapeHtml(log.employeeId)}${log.userRole ? ` • ${escapeHtml(log.userRole)}` : ''}${log.session ? ` • ${escapeHtml(log.session)}` : ''}
             ${log.cardId ? ` • <span class="mono">${escapeHtml(log.cardId)}</span>` : ''}
-            ${log.durationMinutes !== null && log.durationMinutes !== undefined ? ` • Worked ${escapeHtml(formatDuration(log.durationMinutes))}` : ''}
+            ${log.durationMinutes !== null && log.durationMinutes !== undefined ? ` • In class ${escapeHtml(formatDuration(log.durationMinutes))}` : ''}
           </div>
         </div>
         <div class="list-item-right">
@@ -454,6 +474,7 @@ function renderLogsView() {
 function handleExportCsv() {
   const filters = {
     date: $('filterDate').value || 'all',
+    classSection: $('filterClass').value,
     userId: $('filterUser').value,
     action: $('filterAction').value,
     search: $('filterSearch').value.trim()
@@ -478,30 +499,36 @@ function handleExportCsv() {
   URL.revokeObjectURL(url);
 }
 
-// Users View (Admin)
+// Students View (Teacher Roster)
 function renderUsersView() {
   const query = $('userSearchInput').value.trim().toLowerCase();
   const filtered = state.users.filter((u) => {
+    if (state.rosterFilter === 'present' && u.todayStatus === 'none') return false;
+    if (state.rosterFilter === 'absent' && u.todayStatus !== 'none') return false;
     if (!query) return true;
     return `${u.name} ${u.employeeId} ${u.role || ''} ${u.cardId || ''}`.toLowerCase().includes(query);
   });
 
   const container = $('usersListContainer');
   if (filtered.length === 0) {
-    container.innerHTML = '<p class="empty-state">No matching users found.</p>';
+    container.innerHTML = '<p class="empty-state">No matching students found.</p>';
     return;
   }
 
   container.innerHTML = filtered.map((u) => {
     const statusBadge = u.todayStatus === 'check-in'
-      ? '<span class="badge badge-in">Checked In</span>'
+      ? '<span class="badge badge-in">Present</span>'
       : u.todayStatus === 'check-out'
         ? '<span class="badge badge-out">Checked Out</span>'
-        : '<span class="badge badge-muted">Not Scanned</span>';
+        : '<span class="badge badge-warn">Absent</span>';
 
     const cardTag = u.cardId
       ? `<span class="mono">${escapeHtml(u.cardId)}</span>`
       : '<span class="badge badge-warn">No NFC Card</span>';
+
+    const quickMarkBtn = u.active !== false && u.todayStatus === 'none'
+      ? `<button type="button" class="btn btn-primary btn-sm" data-mark-present="${escapeHtml(u.employeeId)}">Mark Present</button>`
+      : '';
 
     return `
       <div class="list-item">
@@ -516,12 +543,24 @@ function renderUsersView() {
           </div>
         </div>
         <div class="action-group">
+          ${quickMarkBtn}
           <button type="button" class="btn btn-outline btn-sm" data-edit-user="${escapeHtml(u.id)}">Edit</button>
           <button type="button" class="btn btn-danger-outline btn-sm" data-del-user="${escapeHtml(u.id)}">Delete</button>
         </div>
       </div>
     `;
   }).join('');
+
+  container.querySelectorAll('[data-mark-present]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await processScan({
+        identifier: btn.dataset.markPresent,
+        method: 'manual',
+        modeOverride: 'check-in'
+      });
+      showToast(`Marked ${btn.dataset.markPresent} present`);
+    });
+  });
 
   container.querySelectorAll('[data-edit-user]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -534,7 +573,7 @@ function renderUsersView() {
     btn.addEventListener('click', async () => {
       const user = state.users.find((u) => u.id === btn.dataset.delUser);
       if (!user) return;
-      if (!confirm(`Delete user "${user.name}" (${user.employeeId})?`)) return;
+      if (!confirm(`Delete student "${user.name}" (${user.employeeId})?`)) return;
       try {
         await api.deleteUser(user.id);
         showToast(`Deleted ${user.name}`);
@@ -546,10 +585,10 @@ function renderUsersView() {
   });
 }
 
-// User Modal
+// Student Modal
 function openUserModal(prefill = {}) {
   const isEdit = Boolean(prefill.id);
-  $('userModalTitle').textContent = isEdit ? 'Edit User & NFC Card' : 'Register New User';
+  $('userModalTitle').textContent = isEdit ? 'Edit Student & NFC Card' : 'Add Student';
   $('userFormId').value = prefill.id || '';
   $('userFormName').value = prefill.name || '';
   $('userFormEmpId').value = prefill.employeeId || '';
@@ -574,7 +613,8 @@ function closeUserModal() {
 
 // Setup / Diagnostics View
 function renderSetupView() {
-  $('settingOrgName').value = state.settings.organizationName || 'PulseNFC Attendance';
+  $('settingOrgName').value = state.settings.organizationName || 'PulseNFC — Student Attendance';
+  $('settingActiveSession').value = state.settings.activeSession || '';
   $('settingCooldown').value = String(state.settings.cooldownMinutes ?? 5);
   $('settingScanMode').value = state.settings.scanMode || 'auto';
   $('settingSound').checked = feedback.soundEnabled;
@@ -670,13 +710,23 @@ function bindEvents() {
     $('filterDate').value = '';
     renderLogsView();
   });
+  $('filterClass').addEventListener('change', renderLogsView);
   $('filterUser').addEventListener('change', renderLogsView);
   $('filterAction').addEventListener('change', renderLogsView);
   $('filterSearch').addEventListener('input', renderLogsView);
   $('refreshLogsBtn').addEventListener('click', refreshState);
   $('exportCsvBtn').addEventListener('click', handleExportCsv);
 
-  // Users View
+  // Students View
+  document.querySelectorAll('[data-roster-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.rosterFilter = btn.dataset.rosterFilter;
+      document.querySelectorAll('[data-roster-filter]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.rosterFilter === state.rosterFilter);
+      });
+      renderUsersView();
+    });
+  });
   $('userSearchInput').addEventListener('input', renderUsersView);
   $('openAddUserBtn').addEventListener('click', () => openUserModal());
   $('closeUserModalBtn').addEventListener('click', closeUserModal);
@@ -747,6 +797,7 @@ function bindEvents() {
     try {
       const updated = await api.updateSettings({
         organizationName: $('settingOrgName').value.trim(),
+        activeSession: $('settingActiveSession').value.trim(),
         cooldownMinutes: Number($('settingCooldown').value),
         scanMode: $('settingScanMode').value
       });
@@ -765,14 +816,14 @@ function bindEvents() {
   });
 
   $('clearLogsBtn').addEventListener('click', async () => {
-    if (!confirm('Clear all attendance logs? Registered users will be kept.')) return;
+    if (!confirm('Clear all attendance logs? Student roster will be kept.')) return;
     await api.clearLogs();
     showToast('All attendance logs cleared');
     await refreshState();
   });
 
   $('resetDemoBtn').addEventListener('click', async () => {
-    if (!confirm('Reset users and logs back to initial demo data?')) return;
+    if (!confirm('Reset student roster and logs back to initial demo data?')) return;
     await api.resetDemo();
     showToast('Demo data restored');
     await refreshState();

@@ -110,15 +110,44 @@ test('returns unregistered status for unknown card and inactive status for disab
   }
 });
 
+test('supports studentId, classSection, session tagging, and class filtering', () => {
+  const { store, cleanup } = createTempStore();
+  try {
+    const student = store.createUser({
+      studentId: 'STU-555',
+      name: 'Riya Verma',
+      classSection: 'CS-C',
+      cardId: '04:55:66:77:88:99:00'
+    });
+    assert.equal(student.employeeId, 'STU-555');
+    assert.equal(student.role, 'CS-C');
+
+    const scan = store.recordScan({
+      cardId: '04:55:66:77:88:99:00',
+      method: 'nfc',
+      session: 'CS-301 Algorithms'
+    });
+    assert.equal(scan.status, 'success');
+    assert.equal(scan.log.session, 'CS-301 Algorithms');
+
+    const filtered = store.getLogs({ classSection: 'CS-C' });
+    assert.equal(filtered.length, 1);
+    assert.equal(filtered[0].userName, 'Riya Verma');
+  } finally {
+    cleanup();
+  }
+});
+
 test('logsToCsv formats headers and escapes commas and formula triggers', () => {
   const csv = logsToCsv([
     {
       id: 'log_1',
       date: '2026-12-14',
       timestamp: '2026-12-14T09:00:00.000Z',
-      employeeId: 'EMP-1',
+      employeeId: 'STU-1',
       userName: '=SUM(A1:A2), Doe',
-      userRole: 'QA',
+      userRole: 'CS-A',
+      session: 'Morning Roll Call',
       cardId: '04:AA:BB',
       action: 'check-in',
       method: 'nfc',
@@ -128,6 +157,6 @@ test('logsToCsv formats headers and escapes commas and formula triggers', () => 
 
   const lines = csv.split('\r\n');
   assert.equal(lines.length, 2);
-  assert.match(lines[0], /^Log ID,Date,Time,/);
+  assert.match(lines[0], /Student ID \/ Roll No,Student Name,Class \/ Section,Subject \/ Session/);
   assert.match(lines[1], /"'=SUM\(A1:A2\), Doe"/);
 });

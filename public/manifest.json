@@ -1,7 +1,7 @@
 {
-  "name": "PulseNFC Attendance",
+  "name": "PulseNFC — Student Attendance",
   "short_name": "PulseNFC",
-  "description": "Mobile-first NFC attendance tracker with Web NFC, cooldown protection, and CSV export.",
+  "description": "Mobile-first NFC student attendance tracker for teachers and classrooms.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f4f7fb",

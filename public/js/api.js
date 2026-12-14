@@ -27,9 +27,9 @@ function createSeedLocalDb() {
     users: [
       {
         id: 'usr_101',
-        employeeId: 'EMP-101',
+        employeeId: 'STU-101',
         name: 'Aarav Sharma',
-        role: 'Engineering',
+        role: 'CS-A (Sem 4)',
         cardId: '04:A2:3B:9C:12:4F:80',
         active: true,
         createdAt: isoNow,
@@ -37,9 +37,9 @@ function createSeedLocalDb() {
       },
       {
         id: 'usr_102',
-        employeeId: 'EMP-102',
+        employeeId: 'STU-102',
         name: 'Maya Lin',
-        role: 'Product Design',
+        role: 'CS-A (Sem 4)',
         cardId: '04:7E:11:4A:88:2B:01',
         active: true,
         createdAt: isoNow,
@@ -47,10 +47,20 @@ function createSeedLocalDb() {
       },
       {
         id: 'usr_103',
-        employeeId: 'STU-204',
+        employeeId: 'STU-103',
         name: "Liam O'Connor",
-        role: 'Computer Science',
+        role: 'CS-B (Sem 4)',
         cardId: '04:D9:54:2C:71:9A:04',
+        active: true,
+        createdAt: isoNow,
+        updatedAt: isoNow
+      },
+      {
+        id: 'usr_104',
+        employeeId: 'STU-104',
+        name: 'Priya Nair',
+        role: 'ECE-A (Sem 4)',
+        cardId: '04:3C:88:1F:45:6D:12',
         active: true,
         createdAt: isoNow,
         updatedAt: isoNow
@@ -60,12 +70,13 @@ function createSeedLocalDb() {
       {
         id: 'log_seed_1',
         userId: 'usr_101',
-        employeeId: 'EMP-101',
+        employeeId: 'STU-101',
         userName: 'Aarav Sharma',
-        userRole: 'Engineering',
+        userRole: 'CS-A (Sem 4)',
         cardId: '04:A2:3B:9C:12:4F:80',
         action: 'check-in',
         method: 'nfc',
+        session: 'Morning Roll Call',
         timestamp: twoHoursAgo,
         date: today,
         durationMinutes: null
@@ -74,7 +85,8 @@ function createSeedLocalDb() {
     settings: {
       cooldownMinutes: 5,
       scanMode: 'auto',
-      organizationName: 'PulseNFC Attendance'
+      activeSession: 'Morning Roll Call',
+      organizationName: 'PulseNFC — Student Attendance'
     }
   };
 }
@@ -256,6 +268,7 @@ class AttendanceClient {
       cardId: user.cardId || candidates[0],
       action,
       method: payload.method || 'nfc',
+      session: String(payload.session || db.settings.activeSession || '').trim(),
       timestamp: nowDate.toISOString(),
       date: todayKey,
       durationMinutes
@@ -384,12 +397,13 @@ class AttendanceClient {
     writeLocalDb(createSeedLocalDb());
   }
 
-  exportCsvUrl({ date, userId, action, search }) {
+  exportCsvUrl({ date, userId, action, classSection, search }) {
     if (this.mode === 'server') {
       const params = new URLSearchParams();
       if (date) params.set('date', date);
       if (userId) params.set('userId', userId);
       if (action) params.set('action', action);
+      if (classSection) params.set('classSection', classSection);
       if (search) params.set('search', search);
       return `/api/logs/export.csv?${params.toString()}`;
     }
@@ -398,15 +412,15 @@ class AttendanceClient {
 
   buildLocalCsv(logs) {
     const headers = [
-      'Log ID', 'Date', 'Time', 'ISO Timestamp', 'User ID', 'Name',
-      'Role / Dept', 'NFC Card ID', 'Action', 'Method', 'Duration (min)'
+      'Log ID', 'Date', 'Time', 'ISO Timestamp', 'Student ID / Roll No', 'Student Name',
+      'Class / Section', 'Subject / Session', 'NFC Card ID', 'Action', 'Method', 'Duration (min)'
     ];
     const rows = logs.map((log) => {
       const dt = new Date(log.timestamp);
       const localTime = Number.isNaN(dt.getTime()) ? '' : dt.toLocaleTimeString('en-US', { hour12: false });
       return [
         log.id, log.date, localTime, log.timestamp, log.employeeId,
-        log.userName, log.userRole || '', log.cardId || '',
+        log.userName, log.userRole || '', log.session || '', log.cardId || '',
         log.action, log.method || 'nfc',
         log.durationMinutes !== null && log.durationMinutes !== undefined ? log.durationMinutes : ''
       ].map(escapeCsvCell).join(',');

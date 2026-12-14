@@ -131,6 +131,7 @@ function createApp(store) {
       date: req.query.date,
       userId: req.query.userId,
       action: req.query.action,
+      classSection: req.query.classSection,
       search: req.query.search
     });
     res.json({ logs });
@@ -141,6 +142,7 @@ function createApp(store) {
       date: req.query.date,
       userId: req.query.userId,
       action: req.query.action,
+      classSection: req.query.classSection,
       search: req.query.search
     });
     const csv = logsToCsv(logs);

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0f766e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>PulseNFC — Mobile NFC Attendance</title>
+  <title>PulseNFC — Student Attendance</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -23,7 +23,7 @@
           </svg>
         </div>
         <div>
-          <h1 id="orgTitle" class="brand-title">PulseNFC Attendance</h1>
+          <h1 id="orgTitle" class="brand-title">PulseNFC — Student Attendance</h1>
           <div class="brand-meta">
             <span id="storageBadge" class="meta-pill">Connecting...</span>
             <span id="securityBadge" class="meta-pill">Checking HTTPS...</span>
@@ -62,9 +62,14 @@
 
             <div class="mode-switch" role="group" aria-label="Scan mode">
               <button type="button" class="mode-btn active" data-mode="auto">Auto</button>
-              <button type="button" class="mode-btn" data-mode="check-in">In</button>
+              <button type="button" class="mode-btn" data-mode="check-in">Present</button>
               <button type="button" class="mode-btn" data-mode="check-out">Out</button>
             </div>
+          </div>
+
+          <div class="session-bar">
+            <label for="activeSessionInput" class="session-label">Subject / Session</label>
+            <input id="activeSessionInput" type="text" class="input input-sm" placeholder="e.g. Morning Roll Call, CS-301" />
           </div>
 
           <div class="nfc-stage">
@@ -79,7 +84,7 @@
               </div>
             </div>
             <p id="readerHelperText" class="reader-helper">
-              Tap <strong>Start NFC Scan</strong>, then hold an NFC card against the back of your phone.
+              Tap <strong>Start NFC Scan</strong>, then have each student hold their NFC ID card against the back of your phone.
             </p>
           </div>
 
@@ -108,7 +113,7 @@
               id="manualIdInput"
               type="text"
               class="input"
-              placeholder="Enter User ID (EMP-101) or Card UID"
+              placeholder="Enter Roll No. / Student ID (STU-101) or Card UID"
               autocomplete="off"
               autocapitalize="characters"
             />
@@ -147,26 +152,26 @@
       <section id="view-logs" class="view" aria-label="Attendance Logs">
         <div class="stats-grid" id="summaryStatsGrid">
           <div class="stat-card">
-            <span class="stat-label">Registered</span>
+            <span class="stat-label">Total Students</span>
             <strong id="statRegistered" class="stat-value">0</strong>
           </div>
           <div class="stat-card stat-emerald">
-            <span class="stat-label">Checked In</span>
+            <span class="stat-label">In Class (Present)</span>
             <strong id="statCheckedIn" class="stat-value">0</strong>
           </div>
           <div class="stat-card stat-sky">
             <span class="stat-label">Checked Out</span>
             <strong id="statCheckedOut" class="stat-value">0</strong>
           </div>
-          <div class="stat-card">
-            <span class="stat-label">Scans Today</span>
-            <strong id="statScansToday" class="stat-value">0</strong>
+          <div class="stat-card stat-amber">
+            <span class="stat-label">Absent Today</span>
+            <strong id="statAbsent" class="stat-value">0</strong>
           </div>
         </div>
 
         <div class="card">
           <div class="card-header-row wrap-row">
-            <h2 class="card-title">Attendance Logs</h2>
+            <h2 class="card-title">Class Attendance Logs</h2>
             <div class="action-group">
               <button id="refreshLogsBtn" type="button" class="btn btn-outline btn-sm">Refresh</button>
               <button id="exportCsvBtn" type="button" class="btn btn-primary btn-sm">Export CSV</button>
@@ -183,9 +188,16 @@
             </div>
 
             <div class="filter-field">
-              <label for="filterUser">User</label>
+              <label for="filterClass">Class / Section</label>
+              <select id="filterClass" class="input input-sm">
+                <option value="all">All Classes</option>
+              </select>
+            </div>
+
+            <div class="filter-field">
+              <label for="filterUser">Student</label>
               <select id="filterUser" class="input input-sm">
-                <option value="all">All Users</option>
+                <option value="all">All Students</option>
               </select>
             </div>
 
@@ -193,14 +205,14 @@
               <label for="filterAction">Event</label>
               <select id="filterAction" class="input input-sm">
                 <option value="all">All Events</option>
-                <option value="check-in">Check-In</option>
+                <option value="check-in">Present / Check-In</option>
                 <option value="check-out">Check-Out</option>
               </select>
             </div>
 
-            <div class="filter-field">
+            <div class="filter-field filter-span-2">
               <label for="filterSearch">Search</label>
-              <input id="filterSearch" type="search" class="input input-sm" placeholder="Name, ID, card..." />
+              <input id="filterSearch" type="search" class="input input-sm" placeholder="Student name, Roll No, card UID, subject..." />
             </div>
           </div>
 
@@ -210,23 +222,28 @@
         </div>
       </section>
 
-      <!-- VIEW 3: USERS (ADMIN) -->
-      <section id="view-users" class="view" aria-label="User Management">
+      <!-- VIEW 3: STUDENTS (TEACHER ROSTER) -->
+      <section id="view-users" class="view" aria-label="Student Roster">
         <div class="card">
           <div class="card-header-row wrap-row">
             <div>
-              <h2 class="card-title">Registered Users &amp; NFC Cards</h2>
-              <p class="card-subtitle">Manage members and link physical NFC card UIDs.</p>
+              <h2 class="card-title">Student Roster &amp; NFC Cards</h2>
+              <p class="card-subtitle">Manage students, link NFC ID cards, or mark present manually.</p>
             </div>
-            <button id="openAddUserBtn" type="button" class="btn btn-primary btn-sm">+ Register User</button>
+            <button id="openAddUserBtn" type="button" class="btn btn-primary btn-sm">+ Add Student</button>
           </div>
 
-          <div class="user-search-bar">
-            <input id="userSearchInput" type="search" class="input" placeholder="Search by name, ID, role, or card UID..." />
+          <div class="roster-controls">
+            <input id="userSearchInput" type="search" class="input" placeholder="Search by student name, roll no, class, or card UID..." />
+            <div class="roster-pills" role="group" aria-label="Roster filter">
+              <button type="button" class="chip-btn active" data-roster-filter="all">All</button>
+              <button type="button" class="chip-btn" data-roster-filter="present">Present</button>
+              <button type="button" class="chip-btn" data-roster-filter="absent">Absent Today</button>
+            </div>
           </div>
 
           <div id="usersListContainer" class="users-list">
-            <p class="empty-state">No users registered yet.</p>
+            <p class="empty-state">No students registered yet.</p>
           </div>
         </div>
       </section>
@@ -237,8 +254,13 @@
           <h2 class="card-title">Attendance Rules</h2>
           <form id="settingsForm" class="settings-form">
             <div class="form-field">
-              <label for="settingOrgName">Organization / Event Name</label>
+              <label for="settingOrgName">School / Department Name</label>
               <input id="settingOrgName" type="text" class="input" required />
+            </div>
+
+            <div class="form-field">
+              <label for="settingActiveSession">Default Subject / Session</label>
+              <input id="settingActiveSession" type="text" class="input" placeholder="e.g. Morning Roll Call" />
             </div>
 
             <div class="form-row-2">
@@ -251,7 +273,7 @@
                 <label for="settingScanMode">Default Scan Mode</label>
                 <select id="settingScanMode" class="input">
                   <option value="auto">Auto (Check-In / Check-Out)</option>
-                  <option value="check-in">Always Check-In</option>
+                  <option value="check-in">Always Mark Present (In)</option>
                   <option value="check-out">Always Check-Out</option>
                 </select>
               </div>
@@ -315,7 +337,7 @@
           <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
           <path d="M16 3.13a4 4 0 0 1 0 7.75" />
         </svg>
-        <span>Users</span>
+        <span>Students</span>
       </button>
 
       <button type="button" class="nav-btn" data-nav="setup">
@@ -328,11 +350,11 @@
     </nav>
   </div>
 
-  <!-- User Modal (Register / Edit / Link NFC Card) -->
+  <!-- Student Modal (Register / Edit / Link NFC Card) -->
   <div id="userModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
     <div class="modal">
       <div class="modal-header">
-        <h2 id="userModalTitle" class="card-title">Register User</h2>
+        <h2 id="userModalTitle" class="card-title">Add Student</h2>
         <button id="closeUserModalBtn" type="button" class="icon-btn" aria-label="Close modal">&times;</button>
       </div>
 
@@ -340,19 +362,19 @@
         <input id="userFormId" type="hidden" />
 
         <div class="form-field">
-          <label for="userFormName">Full Name *</label>
+          <label for="userFormName">Student Full Name *</label>
           <input id="userFormName" type="text" class="input" placeholder="e.g. Priya Nair" required />
         </div>
 
         <div class="form-row-2">
           <div class="form-field">
-            <label for="userFormEmpId">User / Employee ID *</label>
-            <input id="userFormEmpId" type="text" class="input" placeholder="e.g. EMP-104" required />
+            <label for="userFormEmpId">Student ID / Roll No. *</label>
+            <input id="userFormEmpId" type="text" class="input" placeholder="e.g. STU-105" required />
           </div>
 
           <div class="form-field">
-            <label for="userFormRole">Role / Department</label>
-            <input id="userFormRole" type="text" class="input" placeholder="e.g. Operations" />
+            <label for="userFormRole">Class / Section</label>
+            <input id="userFormRole" type="text" class="input" placeholder="e.g. CS-A (Sem 4)" />
           </div>
         </div>
 
@@ -362,11 +384,11 @@
             <input id="userFormCardId" type="text" class="input" placeholder="e.g. 04:A2:3B:9C:12:4F:80" />
             <button id="tapToLinkBtn" type="button" class="btn btn-secondary btn-sm">Tap NFC</button>
           </div>
-          <small id="tapToLinkHint" class="text-muted">Optional now; you can tap an NFC card on Android Chrome to auto-fill.</small>
+          <small id="tapToLinkHint" class="text-muted">Optional now; tap a student's NFC card on Android Chrome to auto-fill.</small>
         </div>
 
         <label class="toggle-item">
-          <span>Active Member (Allowed to Scan)</span>
+          <span>Active Student (Allowed to Scan)</span>
           <input id="userFormActive" type="checkbox" checked />
         </label>
 
@@ -374,7 +396,7 @@
 
         <div class="modal-actions">
           <button id="cancelUserModalBtn" type="button" class="btn btn-ghost">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save User</button>
+          <button type="submit" class="btn btn-primary">Save Student</button>
         </div>
       </form>
     </div>

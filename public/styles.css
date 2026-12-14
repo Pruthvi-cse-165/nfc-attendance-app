@@ -616,6 +616,33 @@ html, body {
   color: var(--primary);
 }
 
+.chip-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.session-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.session-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.session-bar .input {
+  flex: 1;
+}
+
 /* Recent & Logs Lists */
 .recent-list,
 .logs-list,
@@ -697,6 +724,7 @@ html, body {
 
 .stat-emerald { border-left: 4px solid var(--emerald); }
 .stat-sky { border-left: 4px solid var(--sky); }
+.stat-amber { border-left: 4px solid var(--amber); }
 
 .stat-label {
   display: block;
@@ -724,6 +752,9 @@ html, body {
   .filters-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+  .filter-span-2 {
+    grid-column: span 2;
+  }
 }
 
 .filter-field label,
@@ -740,8 +771,17 @@ html, body {
   gap: 6px;
 }
 
-.user-search-bar {
+.roster-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   margin-bottom: 12px;
+}
+
+.roster-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
 }
 
 .action-group {
