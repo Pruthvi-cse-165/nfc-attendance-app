@@ -1,0 +1,9 @@
+{
+  "name": "PulseNFC Attendance",
+  "short_name": "PulseNFC",
+  "description": "Mobile-first NFC attendance tracker with Web NFC, cooldown protection, and CSV export.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f7fb",
+  "theme_color": "#0f766e"
+}
