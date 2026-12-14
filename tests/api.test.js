@@ -72,3 +72,37 @@ test('HTTP API: user registration, NFC scan, cooldown 429, and CSV export', asyn
     await cleanup();
   }
 });
+
+test('Vercel serverless entrypoint exports callable Express app using tmpdir', async () => {
+  const prevVercel = process.env.VERCEL;
+  const prevDbPath = process.env.DB_PATH;
+  const tmpDb = path.join(os.tmpdir(), 'pulsenfc-db.json');
+  if (fs.existsSync(tmpDb)) fs.rmSync(tmpDb, { force: true });
+
+  process.env.VERCEL = '1';
+  delete process.env.DB_PATH;
+  delete require.cache[require.resolve('../api/index')];
+
+  const app = require('../api/index');
+  assert.equal(typeof app, 'function');
+
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.ok, true);
+    assert.equal(fs.existsSync(tmpDb), true);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    if (fs.existsSync(tmpDb)) fs.rmSync(tmpDb, { force: true });
+    if (prevVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = prevVercel;
+    if (prevDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = prevDbPath;
+    delete require.cache[require.resolve('../api/index')];
+  }
+});
