@@ -4,7 +4,6 @@ const http = require('http');
 const https = require('https');
 const os = require('os');
 const path = require('path');
-const selfsigned = require('selfsigned');
 const { AttendanceStore } = require('./lib/store');
 const { logsToCsv } = require('./lib/csv');
 
@@ -40,6 +39,7 @@ function getOrCreateHttpsCredentials(certDir, lanIps) {
     ...lanIps.map((ip) => ({ type: 7, ip }))
   ];
 
+  const selfsigned = require('selfsigned');
   const pems = selfsigned.generate(
     [{ name: 'commonName', value: 'PulseNFC Local Dev' }],
     {
@@ -178,12 +178,20 @@ function createApp(store) {
   return app;
 }
 
+function getDefaultDbPath() {
+  if (process.env.DB_PATH) return process.env.DB_PATH;
+  if (process.env.VERCEL || process.env.VERCEL_ENV) {
+    return path.join(os.tmpdir(), 'pulsenfc-db.json');
+  }
+  return path.join(__dirname, 'data', 'db.json');
+}
+
+const defaultStore = new AttendanceStore(getDefaultDbPath());
+const app = createApp(defaultStore);
+
 if (require.main === module) {
   const useHttps = process.argv.includes('--https') || process.env.HTTPS === 'true';
   const port = Number(process.env.PORT || (useHttps ? 3443 : 3000));
-  const dbPath = process.env.DB_PATH || path.join(__dirname, 'data', 'db.json');
-  const store = new AttendanceStore(dbPath);
-  const app = createApp(store);
   const lanIps = getLanIpv4Addresses();
 
   if (useHttps) {
@@ -208,7 +216,7 @@ if (require.main === module) {
   }
 }
 
-module.exports = {
-  createApp,
-  getLanIpv4Addresses
-};
+app.createApp = createApp;
+app.getLanIpv4Addresses = getLanIpv4Addresses;
+
+module.exports = app;
